@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transformer Architecture Playground</title>
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --card-bg: #12121a;
+            --border: #1e1e2e;
+            --text: #e0e0e0;
+            --text-dim: #888;
+            --accent: #00d4ff;
+            --accent2: #7b61ff;
+            --accent3: #ff6b9d;
+            --accent4: #44d7b6;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'SF Mono', 'Fira Code', monospace;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .header {
+            text-align: center;
+            padding: 30px 20px 10px;
+        }
+        .header h1 {
+            font-size: 2em;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 5px;
+        }
+        .header p {
+            color: var(--text-dim);
+            font-size: 0.9em;
+        }
+        .main-container {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .sidebar {
+            width: 320px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .canvas-area {
+            flex: 1;
+            position: relative;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        #mainCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .panel {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .panel h3 {
+            color: var(--accent);
+            margin-bottom: 15px;
+            font-size: 1em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 0.85em;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent);
+            height: 4px;
+        }
+        .value-badge {
+            background: rgba(0, 212, 255, 0.1);
+            color: var(--accent);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8em;
+        }
+        button {
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 0.9em;
+            transition: transform 0.1s, opacity 0.1s;
+        }
+        button:hover {
+            opacity: 0.9;
+            transform: scale(1.02);
+        }
+        button:active {
+            transform: scale(0.98);
+        }
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .stat-item {
+            background: rgba(255, 255, 255, 0.03);
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-item .label {
+            font-size: 0.7em;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .stat-item .value {
+            font-size: 1.4em;
+            font-weight: bold;
+            margin-top: 4px;
+        }
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.75em;
+        }
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        .attention-viewer {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 0.7em;
+        }
+        .attention-viewer canvas {
+            border: 1px solid var(--border);
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔮 Transformer Architecture Playground</h1>
+        <p>互動式視覺化 · 即時調整參數 · 理解 LLM 內部運作</p>
+    </div>
+    <div class="main-container">
+        <div class="sidebar">
+            <div class="panel">
+                <h3>⚙️ 架構參數</h3>
+                <div class="control-group">
+                    <label>Layers (層數) <span class="value-badge" id="layersVal">6</span></label>
+                    <input type="range" id="layers" min="1" max="12" value="6">
+                </div>
+                <div class="control-group">
+                    <label>Attention Heads (注意力頭) <span class="value-badge" id="headsVal">8</span></label>
+                    <input type="range" id="heads" min="1" max="16" value="8">
+                </div>
+                <div class="control-group">
+                    <label>Embedding Dimension (嵌入維度) <span class="value-badge" id="dimVal">512</span></label>
+                    <input type="range" id="dim" min="64" max="1024" step="64" value="512">
+                </div>
+                <div class="control-group">
+                    <label>Hidden Size (隱層大小) <span class="value-badge" id="hiddenVal">2048</span></label>
+                    <input type="range" id="hidden" min="512" max="4096" step="256" value="2048">
+                </div>
+            </div>
+            <div class="panel">
+                <h3>🚀 操作</h3>
+                <button id="runBtn" style="width: 100%; margin-bottom: 10px;">▶️ 開始前向傳播</button>
+                <button id="resetBtn" class="btn-secondary" style="width: 100%;">🔄 重置</button>
+                <div style="margin-top: 10px;">
+                    <label style="font-size: 0.8em; color: var(--text-dim);">輸入 Token 序列：</label>
+                    <input type="text" id="inputText" value="hello world" style="width: 100%; margin-top: 5px; padding: 8px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: inherit;" maxlength="20">
+                </div>
+            </div>
+            <div class="panel">
+                <h3>📊 即時統計</h3>
+                <div class="stats">
+                    <div class="stat-item">
+                        <div class="label">Params (M)</div>
+                        <div class="value" id="paramCount" style="color: var(--accent);">0</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="label">FLOPs</div>
+                        <div class="value" id="flops" style="color: var(--accent2);">0</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="label">Attention Map</div>
+                        <div class="value" style="color: var(--accent3);">熱圖</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="label">Status</div>
+                        <div class="value" id="status" style="color: var(--accent4); font-size: 0.9em;">就緒</div>
+                    </div>
+                </div>
+                <div class="legend">
+                    <div class="legend-item"><div class="legend-dot" style="background: var(--accent);"></div> Input</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: var(--accent2);"></div> Attention</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: var(--accent3);"></div> Feed-Forward</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: var(--accent4);"></div> Output</div>
+                </div>
+            </div>
+        </div>
+        <div class="canvas-area">
+            <canvas id="mainCanvas"></canvas>
+            <div class="attention-viewer" id="attentionViewer">
+                <div style="margin-bottom: 5px;">Attention Heatmap</div>
+                <canvas id="attentionCanvas" width="200" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const attCanvas = document.getElementById('attentionCanvas');
+        const attCtx = attCanvas.getContext('2d');
+        
+        let params = { layers: 6, heads: 8, dim: 512, hidden: 2048 };
+        let animProgress = 0;
+        let isRunning = false;
+        let nodes = [];
+        
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Controls
+        ['layers', 'heads', 'dim', 'hidden'].forEach(id => {
+            const el = document.getElementById(id);
+            const val = document.getElementById(id + 'Val');
+            el.addEventListener('input', () => {
+                params[id] = parseInt(el.value);
+                val.textContent = el.value;
+                calculateStats();
+                buildNodes();
+                draw();
+            });
+        });
+        
+        document.getElementById('runBtn').addEventListener('click', startRun);
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            animProgress = 0;
+            isRunning = false;
+            buildNodes();
+            draw();
+            document.getElementById('status').textContent = '就緒';
+        });
+        
+        function calculateStats() {
+            const paramCount = (params.layers * params.heads * params.dim * params.dim / params.heads + 
+                               params.layers * params.dim * params.hidden * 2) / 1e6;
+            document.getElementById('paramCount').textContent = paramCount.toFixed(1);
+            document.getElementById('flops').textContent = (paramCount * 6 * 10).toFixed(0) + 'T';
+        }
+        
+        function buildNodes() {
+            nodes = [];
+            const width = canvas.width;
+            const height = canvas.height;
+            const padding = 80;
+            
+            // Input layer
+            nodes.push({ x: padding, y: height / 2, w: 60, h: 100, color: '#00d4ff', label: 'Input', type: 'input' });
+            
+            // Transformer layers
+            for (let i = 0; i < params.layers; i++) {
+                const x = padding + (width - 2 * padding) * (i + 1) / (params.layers + 1);
+                
+                // Attention block
+                nodes.push({ x: x - 40, y: height / 2 - 50, w: 80, h: 40, color: '#7b61ff', label: `Attn L${i+1}`, type: 'attention' });
+                // FFN block
+                nodes.push({ x: x + 40, y: height / 2 - 50, w: 80, h: 40, color: '#ff6b9d', label: `FFN L${i+1}`, type: 'ffn' });
+            }
+            
+            // Output
+            nodes.push({ x: width - padding, y: height / 2, w: 60, h: 100, color: '#44d7b6', label: 'Output', type: 'output' });
+        }
+        
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Background grid
+            ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 40) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 40) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+            }
+            
+            // Draw connections
+            if (animProgress > 0.1) {
+                ctx.strokeStyle = 'rgba(0, 212, 255, 0.1)';
+                ctx.lineWidth = 2;
+                for (let i = 0; i < nodes.length - 1; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(nodes[i].x + nodes[i].w, nodes[i].y + nodes[i].h / 2);
+                    ctx.lineTo(nodes[i + 1].x, nodes[i + 1].y + nodes[i + 1].h / 2);
+                    ctx.stroke();
+                }
+            }
+            
+            // Draw nodes
+            nodes.forEach(node => {
+                const alpha = Math.min(1, animProgress * 2);
+                ctx.globalAlpha = alpha;
+                
+                // Glow
+                const gradient = ctx.createRadialGradient(
+                    node.x + node.w / 2, node.y + node.h / 2, 5,
+                    node.x + node.w / 2, node.y + node.h / 2, node.w
+                );
+                gradient.addColorStop(0, node.color + '40');
+                gradient.addColorStop(1, 'transparent');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(node.x - 20, node.y - 20, node.w + 40, node.h + 40);
+                
+                // Box
+                ctx.fillStyle = node.color + '20';
+                ctx.strokeStyle = node.color;
+                ctx.lineWidth = 2;
+                ctx.fillRect(node.x, node.y, node.w, node.h);
+                ctx.strokeRect(node.x, node.y, node.w, node.h);
+                
+                // Label
+                ctx.fillStyle = node.color;
+                ctx.font = '12px SF Mono, Fira Code, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(node.label, node.x + node.w / 2, node.y + node.h / 2 + 4);
+                
+                ctx.globalAlpha = 1;
+            });
+            
+            // Draw attention heatmap if running
+            if (animProgress > 0.5) {
+                drawAttentionHeatmap();
+            }
+        }
+        
+        function drawAttentionHeatmap() {
+            attCtx.fillStyle = '#000';
+            attCtx.fillRect(0, 0, 200, 100);
+            
+            for (let i = 0; i < 200; i += 5) {
+                for (let j = 0; j < 100; j += 5) {
+                    const val = Math.random() * 0.5 + 0.1;
+                    const r = Math.floor(val * 255);
+                    const g = Math.floor((1 - val) * 100);
+                    attCtx.fillStyle = `rgba(${r}, ${g}, 150, 0.8)`;
+                    attCtx.fillRect(i, j, 5, 5);
+                }
+            }
+        }
+        
+        function startRun() {
+            isRunning = true;
+            animProgress = 0;
+            document.getElementById('status').textContent = '運算中...';
+            
+            const animate = () => {
+                animProgress += 0.01;
+                draw();
+                
+                if (animProgress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    isRunning = false;
+                    document.getElementById('status').textContent = '完成';
+                }
+            };
+            animate();
+        }
+        
+        buildNodes();
+        calculateStats();
+        draw();
+    </script>
+</body>
+</html>
